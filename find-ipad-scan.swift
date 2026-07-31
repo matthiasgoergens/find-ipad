@@ -29,8 +29,11 @@ let appleTypeNames: [UInt8: String] = [
 func usage() -> Never {
     print("""
     usage: find-ipad-scan [options]
-      --track <id-prefix>   Geiger mode: beep faster/louder the closer you get
-                            to the device whose ID starts with this prefix
+      --track <id-or-name>  Geiger mode: beep faster/louder the closer you get.
+                            Matches an ID prefix or a name substring (case-
+                            insensitive), e.g. --track 1A2B3C or --track mini.
+                            Names are stable across days; IDs rotate with the
+                            device's BLE address (~15 min), so prefer names.
       --all                 show non-Apple advertisements too
       --min-rssi <n>        hide devices weaker than n dBm (default -95)
       --timeout <s>         exit after s seconds (for testing)
@@ -151,8 +154,11 @@ final class App: NSObject, CBCentralManagerDelegate {
     // MARK: - Geiger beeping
 
     func currentTarget() -> (UUID, Seen)? {
-        guard let prefix = trackPrefix else { return nil }
-        let matches = seen.filter { $0.key.uuidString.uppercased().hasPrefix(prefix) }
+        guard let pattern = trackPrefix else { return nil }
+        let matches = seen.filter {
+            $0.key.uuidString.uppercased().hasPrefix(pattern)
+                || ($0.value.name?.uppercased().contains(pattern) ?? false)
+        }
         return matches.max(by: { $0.value.rssi < $1.value.rssi })
     }
 
@@ -203,7 +209,7 @@ final class App: NSObject, CBCentralManagerDelegate {
         var out = "\u{1B}[2J\u{1B}[H"  // clear screen, cursor home
         out += "find-ipad — BLE proximity scanner   [\(stateDesc)]   devices: \(seen.count)   Ctrl-C to quit\n"
         out += "Walk around; watch which row climbs. FindMy rows are prime candidates.\n"
-        out += "Then re-run with:  ./find-ipad-scan --track <ID>\n"
+        out += "Then re-run with:  ./find-ipad-scan --track <name-substring or ID>\n"
 
         func pad(_ s: String, _ n: Int) -> String {
             s.count >= n ? s + " " : s + String(repeating: " ", count: n - s.count)
